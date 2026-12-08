@@ -19,15 +19,15 @@
 </head>
 <body>
 <section class="container" id="loginSection">
-  <h2>LBS Student Attendance</h2><p style="text-align:center">Teacher Sign In</p>
+  <h2>LBS Student Attendance – Campus 1</h2><p style="text-align:center">Teacher Sign In</p>
   <button class="login" id="loginButton">SIGN IN WITH GOOGLE</button>
   <div id="loginMessage">Please sign in using your registered school Google account.</div>
 </section>
 <section class="container hidden" id="scannerSection">
-  <h2>LBS Student Scanner</h2><div class="profile" id="staffProfile"></div>
+  <h2>LBS Student Attendance – Campus 1</h2><div class="profile" id="staffProfile"></div>
   <button class="logout" id="logoutButton">SIGN OUT</button>
-  <div class="actions"><button class="in selected" id="checkInButton">CHECK IN</button><button class="out" id="checkOutButton">CHECK OUT</button></div>
-  <p class="hint" id="actionHint">Selected action: CHECK IN. This stays selected while you scan multiple students.</p>
+  <div class="actions"><button class="in selected" id="checkInButton">✓ CHECK IN</button><button class="out" id="checkOutButton">CHECK OUT</button></div>
+  <p class="hint" id="actionHint">✓ CHECK IN is selected. Scan the next student after each result.</p>
   <button class="in" id="startButton">START SCANNING</button>
   <button class="logout hidden" id="stopButton">STOP SCANNING</button>
   <div id="reader"></div><div id="result">Choose Check In or Check Out, then start scanning.</div>
@@ -52,7 +52,7 @@
 
   function showResult(message,type=""){const el=$("result");el.className=type;el.textContent=message;}
   function showLogin(message,type=""){const el=$("loginMessage");el.className=type;el.textContent=message;}
-  function setAction(value){if(processing)return;selectedEvent=value;$("checkInButton").classList.toggle("selected",value==="IN");$("checkOutButton").classList.toggle("selected",value==="OUT");$("actionHint").textContent="Selected action: "+(value==="IN"?"CHECK IN":"CHECK OUT")+". This stays selected while you scan multiple students.";showResult("Ready. Selected action: "+(value==="IN"?"CHECK IN":"CHECK OUT")+".");}
+  function setAction(value){if(processing)return;selectedEvent=value;$("checkInButton").classList.toggle("selected",value==="IN");$("checkOutButton").classList.toggle("selected",value==="OUT");$("checkInButton").textContent=(value==="IN"?"✓ ":"")+"CHECK IN";$("checkOutButton").textContent=(value==="OUT"?"✓ ":"")+"CHECK OUT";$("actionHint").textContent="✓ "+(value==="IN"?"CHECK IN":"CHECK OUT")+" is selected. Scan the next student after each result.";showResult("Ready. Selected action: "+(value==="IN"?"CHECK IN":"CHECK OUT")+".");}
   $("checkInButton").addEventListener("click",()=>setAction("IN"));
   $("checkOutButton").addEventListener("click",()=>setAction("OUT"));
   $("loginButton").addEventListener("click",async()=>{const b=$("loginButton");b.disabled=true;showLogin("Opening Google sign-in...");try{await signInWithPopup(auth,provider);}catch(e){showLogin("Sign-in failed: "+(e.message||e),"error");}finally{b.disabled=false;}});
@@ -62,7 +62,7 @@
     if(!user){$("loginSection").classList.remove("hidden");$("scannerSection").classList.add("hidden");$("staffProfile").textContent="";return;}
     $("loginSection").classList.add("hidden");$("scannerSection").classList.remove("hidden");
     $("staffProfile").textContent="Signed in as: "+(user.email||"Google account")+"\nYour access will be checked against the school's Staff Access list for every scan.";
-    showResult("Signed in. Choose CHECK IN or CHECK OUT, then scan a student card.");
+    showResult("Choose CHECK IN or CHECK OUT, then start scanning. Scan the next student after each result.");
   });
 
   async function stopCamera(){autoResume=false;if(scanner&&scanning){try{await scanner.stop();}catch(e){}}scanning=false;$("stopButton").classList.add("hidden");$("startButton").disabled=false;}
@@ -74,8 +74,14 @@
     resultUnsubscribe=onSnapshot(doc(db,"scanResults",scanId),snapshot=>{
       if(!snapshot.exists())return;const r=snapshot.data();const status=String(r.attendanceStatus||"WAITING");
       if(status==="WAITING"){showResult("SCAN RECEIVED\nStudent ID: "+studentId+"\nAction: "+(eventCode==="IN"?"CHECK IN":"CHECK OUT")+"\n\nWaiting for the school attendance system to process this scan...");return;}
-      const ok=status==="ACCEPTED";const title=ok?"ATTENDANCE SAVED":"SCAN NOT ACCEPTED";
-      showResult(title+"\n\nStudent: "+(r.studentName||studentId)+"\nStudent ID: "+studentId+"\nAction: "+(eventCode==="IN"?"CHECK IN":"CHECK OUT")+"\nResult: "+status+"\n"+(r.message||""),ok?"success":"error");
+      const ok=status==="ACCEPTED"||status==="Saved";
+      const notification=String(r.notificationStatus||"Not reported");
+      const guardianLine=notification==="Sent"?"Guardian message sent successfully.":"Guardian notification: "+notification;
+      const title=ok?"SCAN SUBMITTED — ATTENDANCE SAVED":"SCAN NOT ACCEPTED";
+      const detail=ok
+        ? title+"\n\nStudent: "+(r.studentName||studentId)+"\nStudent ID: "+studentId+"\nAction: "+(eventCode==="IN"?"CHECK IN":"CHECK OUT")+"\n\n"+guardianLine+"\n\nScan the next student."
+        : title+"\n\nStudent ID: "+studentId+"\nAction: "+(eventCode==="IN"?"CHECK IN":"CHECK OUT")+"\nResult: "+status+"\n\nPlease check this scan before continuing.";
+      showResult(detail,ok?"success":"error");
       if(resultUnsubscribe){resultUnsubscribe();resultUnsubscribe=null;}
       processing=false;scanLocked=false;$("startButton").disabled=false;
       if(autoResume){setTimeout(()=>{if(autoResume&&!scanning)startCamera();},1200);}
@@ -88,7 +94,7 @@
       // Submit only the queue item. The trusted Apps Script worker creates the result.
       await setDoc(scanRef,{studentId:studentId,event:selectedEvent,staffUid:currentUser.uid,staffEmail:String(currentUser.email||"").trim().toLowerCase(),createdAt:serverTimestamp()});
       watchResult(scanId,studentId,selectedEvent);
-      showResult("Scan submitted. Waiting for the official attendance result...");
+      showResult("SCAN SUBMITTED\nWaiting for attendance processing and guardian notification...");
     }catch(e){processing=false;scanLocked=false;$("startButton").disabled=false;showResult("SCAN SUBMISSION FAILED\n"+(e.message||e),"error");if(autoResume)setTimeout(()=>startCamera(),1000);}}
   async function onScanSuccess(decodedText){if(scanLocked||processing)return;await submitScan(decodedText);}
 
